@@ -13,7 +13,7 @@ from telethon import TelegramClient
 from login import parse_proxy
 from tg_auto.config import CONFIG_DIR, load_config
 
-SUCCESS = re.compile(r"签到成功\s*[，,]?\s*获得了\s*(\d+(?:\.\d+)?)\s*MB\s*流量", re.IGNORECASE)
+SUCCESS = re.compile(r"签到成功\s*[！!，,。]?\s*获得了\s*(\d+(?:\.\d+)?)\s*MB\s*流量", re.IGNORECASE)
 
 
 async def checkin(bot_name: str, command: str) -> None:
@@ -31,7 +31,12 @@ async def checkin(bot_name: str, command: str) -> None:
         async with client.conversation(entity, timeout=20) as conversation:
             sent = await conversation.send_message(command)
             reply = await conversation.get_response(sent)
-            match = SUCCESS.search(reply.raw_text or "")
+            reply_text = (reply.raw_text or "").strip()
+            print(f"Bot reply: {reply_text!r}", flush=True)
+            if "您今天已经签到过了" in reply_text:
+                print("Already checked in today.", flush=True)
+                return
+            match = SUCCESS.search(reply_text)
             if not match:
                 raise RuntimeError("Bot reply did not match the known success format; no retry attempted")
             print(f"Check-in verified: {match.group(1)} MB", flush=True)
