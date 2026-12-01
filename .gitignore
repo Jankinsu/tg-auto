@@ -19,3 +19,7 @@ settings.env
 # Editors
 .vscode/
 .idea/
+
+# Local task configuration
+tasks.toml
+!tasks.toml.example
