@@ -34,6 +34,8 @@ def enabled(unit):
     return result.stdout.strip() in ("enabled", "enabled-runtime")
 
 def write_atomic(path, content):
+    if path.parent.is_symlink():
+        raise RuntimeError(f"Refusing symlinked directory: {path.parent}")
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         raise RuntimeError(f"Refusing symlink: {path}")
