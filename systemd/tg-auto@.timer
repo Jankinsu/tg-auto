@@ -1,0 +1,11 @@
+[Unit]
+Description=Telegram automation timer: %i
+
+[Timer]
+# Schedule supplied by the per-instance generated drop-in.
+Persistent=true
+AccuracySec=1min
+Unit=tg-auto@%i.service
+
+[Install]
+WantedBy=timers.target

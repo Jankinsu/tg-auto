@@ -31,25 +31,12 @@ if [[ "$purge" -eq 1 && "$yes" -ne 1 ]]; then
   read -r -p 'Type DELETE tg-auto to confirm: ' response
   [[ "$response" == 'DELETE tg-auto' ]] || { echo 'Cancelled.'; exit 1; }
 fi
-if command -v systemctl >/dev/null; then
-  systemctl --user disable --now tg-auto-command.timer 2>/dev/null || true
-  systemctl --user stop tg-auto-command.service 2>/dev/null || true
-  systemctl --user disable --now tg-auto.timer 2>/dev/null || true
-  systemctl --user stop tg-auto.service 2>/dev/null || true
-fi
-for unit in tg-auto.service tg-auto.timer tg-auto-command.service tg-auto-command.timer; do
-  [[ ! -L "$units/$unit" ]] || { echo "Refusing symlinked unit: $unit" >&2; exit 1; }
-  rm -f -- "$units/$unit"
-done
-if command -v systemctl >/dev/null; then
-  systemctl --user daemon-reload
-  systemctl --user reset-failed tg-auto.service tg-auto.timer tg-auto-command.service tg-auto-command.timer 2>/dev/null || true
-fi
-echo 'Removed tg-auto systemd service and timer.'
+(cd "$repo" && python3 -m tg_auto.deploy uninstall)
+echo 'Removed managed tg-auto services and timers.'
 if [[ "$purge" -eq 1 ]]; then
   cd "$HOME"
   rm -rf -- "$repo" "$config" "$state"
-  for backup in "$units"/tg-auto.service.backup.* "$units"/tg-auto.timer.backup.* "$units"/tg-auto-command.service.backup.* "$units"/tg-auto-command.timer.backup.*; do
+  for backup in "$units"/tg-auto.service.backup.* "$units"/tg-auto.timer.backup.* "$units"/tg-auto-command.service.backup.* "$units"/tg-auto-command.timer.backup.* "$units"/tg-auto@.service.backup.* "$units"/tg-auto@.timer.backup.*; do
     if [[ -f "$backup" && ! -L "$backup" ]]; then rm -f -- "$backup"; fi
   done
   echo 'Deleted local code, settings, API credentials, and Telegram session.'
