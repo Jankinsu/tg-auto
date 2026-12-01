@@ -219,6 +219,6 @@ systemctl --user enable --now tg-auto-command.timer
 systemctl --user list-timers --all 'tg-auto*'
 ```
 
-新 timer 默认每日 09:20（本地时区），随机延迟最多 5 分钟，支持错过任务后补执行。原有任务时间不变。命令只发送一次，等待回复最多 20 秒；匹配「签到成功，获得了 XX MB 流量」后记录数值。尚未获得重复签到回复样本，因此其他回复按未验证处理并非零退出，不自动重试。建议手动执行也通过 systemd；直接运行 Python 脚本或探测/登录时应避免与服务同时访问 Session。
+新 timer 默认每日 09:20（本地时区），随机延迟最多 5 分钟，支持错过任务后补执行。原有任务时间不变。命令只发送一次，等待回复最多 20 秒；匹配「签到成功！获得了 XX MB 流量」后记录数值；收到「您今天已经签到过了」则正常退出。记录实际 Bot 回复以便排障；其他回复按未验证处理并非零退出，不自动重试。建议手动执行也通过 systemd；直接运行 Python 脚本或探测/登录时应避免与服务同时访问 Session。
 
 暂停新任务：`systemctl --user disable --now tg-auto-command.timer`。普通卸载和彻底卸载均涵盖两组任务。
