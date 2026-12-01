@@ -13,7 +13,7 @@ from telethon import TelegramClient
 from login import parse_proxy
 from tg_auto.config import CONFIG_DIR, load_config
 
-SUCCESS = re.compile(r"签到成功\s*[！!，,。]?\s*获得了\s*(\d+(?:\.\d+)?)\s*MB\s*流量", re.IGNORECASE)
+REWARD = re.compile(r"(\d+(?:\.\d+)?)\s*MB", re.IGNORECASE)
 
 
 async def checkin(bot_name: str, command: str) -> None:
@@ -33,13 +33,16 @@ async def checkin(bot_name: str, command: str) -> None:
             reply = await conversation.get_response(sent)
             reply_text = (reply.raw_text or "").strip()
             print(f"Bot reply: {reply_text!r}", flush=True)
-            if "您今天已经签到过了" in reply_text:
+            if any(word in reply_text for word in ("未签到过", "没有签到过", "没签到过", "未成功", "不成功", "没有成功", "没成功", "尚未成功")):
+                raise RuntimeError("Bot reply indicates check-in was not verified; no retry attempted")
+            if "签到过" in reply_text:
                 print("Already checked in today.", flush=True)
                 return
-            match = SUCCESS.search(reply_text)
-            if not match:
-                raise RuntimeError("Bot reply did not match the known success format; no retry attempted")
-            print(f"Check-in verified: {match.group(1)} MB", flush=True)
+            if "成功" in reply_text:
+                match = REWARD.search(reply_text)
+                print(f"Check-in verified: {match.group(1)} MB" if match else "Check-in verified.", flush=True)
+                return
+            raise RuntimeError("Unknown bot reply; no retry attempted")
     finally:
         await client.disconnect()
 
