@@ -33,9 +33,9 @@ async def checkin(bot_name: str, command: str) -> None:
             reply = await conversation.get_response(sent)
             reply_text = (reply.raw_text or "").strip()
             print(f"Bot reply: {reply_text!r}", flush=True)
-            if any(word in reply_text for word in ("未签到过", "没有签到过", "没签到过", "未成功", "不成功", "没有成功", "没成功", "尚未成功")):
+            if any(word in reply_text for word in ("未签到过", "没有签到过", "没签到过", "未签过到", "没有签过到", "没签过到", "未成功", "不成功", "没有成功", "没成功", "尚未成功")):
                 raise RuntimeError("Bot reply indicates check-in was not verified; no retry attempted")
-            if "签到过" in reply_text:
+            if "签到过" in reply_text or "签过到" in reply_text:
                 print("Already checked in today.", flush=True)
                 return
             if "成功" in reply_text:
