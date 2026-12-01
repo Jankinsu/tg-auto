@@ -1,6 +1,6 @@
 # tg-auto
 
-轻量级 Telegram 自动化工具箱（Python + Telethon），当前功能：通过 **两级内联按钮**领取每日 Token。代码统一托管在 GitHub；Debian 13 负责运行。与已有的 `tdl-bot` **相互独立**。
+轻量级 Telegram 自动化工具箱（Python + Telethon），当前功能：通过 **两级内联按钮**领取每日 Token，以及向 iKuuu Bot 发送 `/checkin` 签到领取流量。代码统一托管在 GitHub；Debian 13 负责运行。与已有的 `tdl-bot` **相互独立**。
 
 > 已在 Debian 上实测：`login.py` 首次授权、`inspect_buttons.py` 只读按钮探测、`checkin.py --navigate-only` 一级导航、`checkin.py --execute` 二级领取成功。安装/卸载脚本已进行静态检查；尚需在你的实际 Debian 环境中验收。
 
@@ -62,7 +62,7 @@ bash scripts/install.sh
 1. 检查依赖命令、建立独立配置和状态目录；如果缺少 `api_id`/`api_hash`，在交互式终端安全询问并写入本机文件。
 2. 仅在 `settings.env` 不存在时，从模板创建它（需填写真实 `TG_AUTO_BOT_USERNAME`）。
 3. 创建/复用 `.venv`，安装 `requirements.txt` 依赖；首次没有 Session 时交互运行 `login.py`。
-4. 安装 **用户级** `tg-auto.service` 和 `tg-auto.timer`；如原有 unit 内容不同，会先备份到同目录 `*.backup.*`。
+4. 安装 **用户级** `tg-auto.service`、`tg-auto.timer`、`tg-auto-command.service` 和 `tg-auto-command.timer`；如原有 unit 内容不同，会先备份到同目录 `*.backup.*`。
 5. **默认不启用定时任务**，避免尚未核对时区/领取状态就自动执行。
 
 如果此前已经完成 Telegram 登录，脚本会保留原 Session，不会要求再次输入验证码；如果缺少 Python venv 组件，则先按报错安装相应 Debian 包并重新运行脚本。
@@ -161,7 +161,7 @@ cd ~/apps/tg-auto
 bash scripts/uninstall.sh
 ```
 
-会停止并禁用 `tg-auto.timer`，停止 `tg-auto.service`，删除 `~/.config/systemd/user/` 下对应的两个 unit 文件并执行 `daemon-reload`。**保留**代码、虚拟环境、配置、API 凭据、Session 和可能存在的 unit 备份。
+会停止并禁用 `tg-auto.timer`，停止 `tg-auto.service`，删除 `~/.config/systemd/user/` 下对应的四个 unit 文件并执行 `daemon-reload`。**保留**代码、虚拟环境、配置、API 凭据、Session 和可能存在的 unit 备份。
 
 ### B. 彻底卸载：本机文件全部清理
 
@@ -178,7 +178,10 @@ bash scripts/uninstall.sh --purge
 ~/.local/state/tg-auto/              # tg_auto.session 等运行状态
 ~/.config/systemd/user/tg-auto.service
 ~/.config/systemd/user/tg-auto.timer
+~/.config/systemd/user/tg-auto-command.service
+~/.config/systemd/user/tg-auto-command.timer
 ~/.config/systemd/user/tg-auto.*.backup.*   # 安装器创建的 unit 备份
+~/.config/systemd/user/tg-auto-command.*.backup.*
 ```
 
 非交互式彻底卸载需要明确指定 `bash scripts/uninstall.sh --purge --yes`，**无法撤销**。脚本只删除本项目的固定路径，不删除同目录中的其他服务。
@@ -197,3 +200,25 @@ bash scripts/uninstall.sh --purge
 Bot 可能在同一条 Message ID 上编辑内联按钮，程序会重新获取消息内容。仅发送正常的 `/start` 并点击明确识别的回调，不访问充值/邀请链接。每天通过 systemd 触发一次，运行完退出；不常驻进程。
 
 `inspect_buttons.py` 为只读工具，不发送消息、不点击按钮，不打印 Callback Data 或目标 URL。项目使用的是个人 Telegram 账号（MTProto），不是 BotFather 机器人 token。请遵守目标服务的使用条款，不以高频调用绕过限制。
+
+## 8. 命令签到（iKuuu VPN Bot）
+
+复用现有 API 凭据、Session 和代理，不需要再次登录。更新仓库后运行 `bash scripts/install.sh`，然后在已有的 `~/.config/tg-auto/settings.env` 中手动追加：
+
+```dotenv
+TG_AUTO_COMMAND_BOT_USERNAME=@iKuuuu_VPN_bot
+TG_AUTO_CHECKIN_COMMAND=/checkin
+```
+
+安装器不会覆盖已有配置，也不会自动启用新 timer。两项服务使用同一 `flock` 文件串行访问 Session（Debian 的 util-linux 提供 flock）。
+
+```bash
+systemctl --user start tg-auto-command.service
+journalctl --user -u tg-auto-command.service -n 30 --no-pager
+systemctl --user enable --now tg-auto-command.timer
+systemctl --user list-timers --all 'tg-auto*'
+```
+
+新 timer 默认每日 09:20（本地时区），随机延迟最多 5 分钟，支持错过任务后补执行。原有任务时间不变。命令只发送一次，等待回复最多 20 秒；匹配「签到成功，获得了 XX MB 流量」后记录数值。尚未获得重复签到回复样本，因此其他回复按未验证处理并非零退出，不自动重试。建议手动执行也通过 systemd；直接运行 Python 脚本或探测/登录时应避免与服务同时访问 Session。
+
+暂停新任务：`systemctl --user disable --now tg-auto-command.timer`。普通卸载和彻底卸载均涵盖两组任务。
