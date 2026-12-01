@@ -31,12 +31,7 @@ if [[ "$purge" -eq 1 && "$yes" -ne 1 ]]; then
   read -r -p 'Type DELETE tg-auto to confirm: ' response
   [[ "$response" == 'DELETE tg-auto' ]] || { echo 'Cancelled.'; exit 1; }
 fi
-if [[ -x "$repo/.venv/bin/python" ]]; then
-  (cd "$repo" && .venv/bin/python -m tg_auto.deploy uninstall)
-else
-  echo 'Virtual environment missing; run install.sh before uninstalling so managed units can be removed safely.' >&2
-  exit 1
-fi
+(cd "$repo" && python3 -m tg_auto.deploy uninstall)
 echo 'Removed managed tg-auto services and timers.'
 if [[ "$purge" -eq 1 ]]; then
   cd "$HOME"
