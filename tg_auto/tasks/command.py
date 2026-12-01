@@ -12,7 +12,8 @@ def classify_reply(text: str, task) -> TaskResult:
         match = re.search(task.reward_pattern, text, re.IGNORECASE) if task.reward_pattern else None
         detail = "Check-in verified."
         if match and match.group(1) is not None:
-            detail = f"Check-in verified: {match.group(1)}"
+            reward = match.group(1)
+            detail = f"Check-in verified: {reward}"
         return TaskResult(Status.SUCCESS, detail)
     return TaskResult(Status.FAILED, "Unknown bot reply; no retry attempted")
 
