@@ -4,7 +4,7 @@ umask 077
 usage() {
   echo 'Usage: bash scripts/install.sh [--enable-timer]'
   echo 'Installs dependencies and systemd user units, preserving config and session.'
-  echo 'Pass --enable-timer to activate all configured task timers (review tasks.toml first).'
+  echo 'Timers follow enabled in tasks.toml; --enable-timer is deprecated.'
 }
 enable=0
 for arg in "$@"; do
@@ -19,6 +19,7 @@ for cmd in git python3 systemctl; do
   command -v "$cmd" >/dev/null || { echo "Missing $cmd; install git python3 python3-venv first." >&2; exit 1; }
 done
 
+python3 -c 'import tomllib' || { echo "Python 3.11+ required." >&2; exit 1; }
 repo="$HOME/apps/tg-auto"
 config="$HOME/.config/tg-auto"
 state="$HOME/.local/state/tg-auto"
