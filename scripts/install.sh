@@ -15,7 +15,7 @@ for arg in "$@"; do
   esac
 done
 [[ $(id -u) -ne 0 ]] || { echo 'Run as your regular user, not sudo/root.' >&2; exit 1; }
-for cmd in git python3 systemctl; do
+for cmd in git python3 systemctl flock; do
   command -v "$cmd" >/dev/null || { echo "Missing $cmd; install git python3 python3-venv first." >&2; exit 1; }
 done
 
@@ -70,7 +70,7 @@ fi
 [[ -f "$state/tg_auto.session" ]] || { echo 'No session created.' >&2; exit 1; }
 chmod 600 "$state/tg_auto.session"
 
-for unit in tg-auto.service tg-auto.timer; do
+for unit in tg-auto.service tg-auto.timer tg-auto-command.service tg-auto-command.timer; do
   src="$repo/systemd/$unit"
   dst="$units/$unit"
   [[ ! -L "$dst" ]] || { echo "Refusing symlinked unit $dst" >&2; exit 1; }
@@ -82,7 +82,8 @@ for unit in tg-auto.service tg-auto.timer; do
   cp "$src" "$dst"
 done
 systemctl --user daemon-reload
-echo 'User service and timer installed. Existing credentials and session preserved.'
+echo 'Both user services and timers installed. Existing credentials and session preserved.'
+echo 'For command check-in, configure TG_AUTO_COMMAND_BOT_USERNAME and enable tg-auto-command.timer separately.'
 if [[ "$enable" -eq 1 ]]; then
   bot_name=$(sed -n 's/^TG_AUTO_BOT_USERNAME=//p' "$config/settings.env" | tail -n 1 | tr -d '\r"')
   [[ -n "$bot_name" && "$bot_name" != example_bot && "$bot_name" != @example_bot ]] || {
