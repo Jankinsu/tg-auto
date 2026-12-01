@@ -4,7 +4,7 @@ umask 077
 usage() {
   echo 'Usage: bash scripts/install.sh [--enable-timer]'
   echo 'Installs dependencies and systemd user units, preserving config and session.'
-  echo 'Pass --enable-timer to activate daily scheduling.'
+  echo 'Pass --enable-timer to activate all configured task timers (review tasks.toml first).'
 }
 enable=0
 for arg in "$@"; do
@@ -15,7 +15,7 @@ for arg in "$@"; do
   esac
 done
 [[ $(id -u) -ne 0 ]] || { echo 'Run as your regular user, not sudo/root.' >&2; exit 1; }
-for cmd in git python3 systemctl flock; do
+for cmd in git python3 systemctl; do
   command -v "$cmd" >/dev/null || { echo "Missing $cmd; install git python3 python3-venv first." >&2; exit 1; }
 done
 
@@ -23,7 +23,7 @@ repo="$HOME/apps/tg-auto"
 config="$HOME/.config/tg-auto"
 state="$HOME/.local/state/tg-auto"
 units="$HOME/.config/systemd/user"
-[[ -f "$repo/requirements.txt" && -f "$repo/login.py" && -f "$repo/systemd/tg-auto.service" ]] || {
+[[ -f "$repo/requirements.txt" && -f "$repo/tools/login.py" && -f "$repo/systemd/tg-auto@.service" ]] || {
   echo "Clone https://github.com/Jankinsu/tg-auto to $repo first." >&2; exit 1;
 }
 for dir in "$repo" "$config" "$state" "$units"; do
@@ -33,7 +33,7 @@ mkdir -p "$config" "$state" "$units"
 chmod 700 "$config" "$state"
 if [[ ! -e "$config/settings.env" ]]; then
   cp "$repo/config/settings.env.example" "$config/settings.env"
-  echo 'Created local settings.env; replace example_bot before enabling schedule.'
+  echo 'Created local settings.env; edit proxy if required.'
 fi
 [[ ! -L "$config/settings.env" ]] || { echo 'settings.env cannot be a symlink.' >&2; exit 1; }
 chmod 600 "$config/settings.env"
@@ -65,33 +65,27 @@ fi
 if [[ ! -f "$state/tg_auto.session" ]]; then
   [[ -t 0 ]] || { echo 'Run login.py interactively first, then rerun.' >&2; exit 1; }
   echo 'Authorizing Telegram session interactively...'
-  (cd "$repo" && "$repo/.venv/bin/python" login.py)
+  (cd "$repo" && "$repo/.venv/bin/python" -m tools.login)
 fi
 [[ -f "$state/tg_auto.session" ]] || { echo 'No session created.' >&2; exit 1; }
 chmod 600 "$state/tg_auto.session"
 
-for unit in tg-auto.service tg-auto.timer tg-auto-command.service tg-auto-command.timer; do
+# Migrate before disabling old timers, so their enabled state is preserved.
+cd "$repo"
+"$repo/.venv/bin/python" -m tg_auto.deploy migrate
+for unit in tg-auto@.service tg-auto@.timer; do
   src="$repo/systemd/$unit"
   dst="$units/$unit"
   [[ ! -L "$dst" ]] || { echo "Refusing symlinked unit $dst" >&2; exit 1; }
   if [[ -f "$dst" ]] && ! cmp -s "$src" "$dst"; then
     backup=$(mktemp "$dst.backup.XXXXXXXX")
     cp -p "$dst" "$backup"
-    echo "Backed up previous unit to $backup"
   fi
   cp "$src" "$dst"
 done
-systemctl --user daemon-reload
-echo 'Both user services and timers installed. Existing credentials and session preserved.'
-echo 'For command check-in, configure TG_AUTO_COMMAND_BOT_USERNAME and enable tg-auto-command.timer separately.'
 if [[ "$enable" -eq 1 ]]; then
-  bot_name=$(sed -n 's/^TG_AUTO_BOT_USERNAME=//p' "$config/settings.env" | tail -n 1 | tr -d '\r"')
-  [[ -n "$bot_name" && "$bot_name" != example_bot && "$bot_name" != @example_bot ]] || {
-    echo 'Set real TG_AUTO_BOT_USERNAME in settings.env before enabling timer.' >&2; exit 1;
-  }
-  systemctl --user enable --now tg-auto.timer
-  echo 'Timer enabled.'
-else
-  echo 'Timer not enabled; after checking time and service, run: systemctl --user enable --now tg-auto.timer'
+  echo 'Use enabled = true in tasks.toml, then bash scripts/sync-tasks.sh; --enable-timer is deprecated.'
 fi
-echo 'Check: systemctl --user list-timers --all tg-auto.timer'
+"$repo/.venv/bin/python" -m tg_auto.deploy sync
+echo 'Installed v2. Existing API credentials, settings and session preserved.'
+echo "Task configuration: $config/tasks.toml"
