@@ -1,0 +1,22 @@
+# Task schedules are local time. enabled controls the timer, not manual runs.
+# Add a table with a unique name for each new bot; run scripts/sync-tasks.sh.
+
+[tasks.ikuuu]
+type = "command"
+bot = "@iKuuuu_VPN_bot"
+enabled = false
+schedule = "09:20"
+random_delay_seconds = 300
+command = "/checkin"
+success_keywords = ["成功"]
+already_keywords = ["签到过", "签过到"]
+failure_keywords = ["未签到过", "没有签到过", "没签到过", "未签过到", "没有签过到", "没签过到", "未成功", "不成功", "没有成功", "没成功", "尚未成功"]
+reward_pattern = '(\d+(?:\.\d+)?\s*MB)'
+
+# Uncomment and replace the username for the original two-level token workflow.
+# [tasks.token]
+# type = "token"
+# bot = "@your_token_bot"
+# enabled = false
+# schedule = "09:10"
+# random_delay_seconds = 300
