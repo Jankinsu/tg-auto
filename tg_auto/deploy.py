@@ -162,7 +162,11 @@ def retire_legacy():
 
 def sync():
     tasks = load_tasks(CONFIG / "tasks.toml")
+    for unit in ("tg-auto@.service", "tg-auto@.timer"):
+        if not (UNITS / unit).is_file():
+            raise RuntimeError("Run scripts/install.sh to install unit templates first")
     previous = owned_names()
+    changed = set()
     # Record intended ownership before touching units so interrupted sync is recoverable.
     write_atomic(MANIFEST, json.dumps(sorted(previous | set(tasks))) + "\n")
     for name in sorted(previous - set(tasks)):
@@ -175,14 +179,16 @@ def sync():
                    f"RandomizedDelaySec={task.random_delay_seconds}s\n")
         if not path.exists() or path.read_text() != content:
             write_atomic(path, content)
+            changed.add(name)
     ctl("daemon-reload")
     # Ensure legacy schedules cannot fire in parallel with new instances.
     retire_legacy()
     for name, task in tasks.items():
         if task.enabled:
+            was_active = ctl("is-active", timer(name), check=False, capture=True).returncode == 0
             ctl("enable", "--now", timer(name))
-            # A running timer may need a restart to pick up changed OnCalendar.
-            ctl("restart", timer(name))
+            if was_active and name in changed:
+                ctl("restart", timer(name))
         else:
             ctl("disable", "--now", timer(name))
     write_atomic(MANIFEST, json.dumps(sorted(tasks)) + "\n")
