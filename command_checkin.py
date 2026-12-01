@@ -1,0 +1,64 @@
+"""Send one configured check-in command and verify the bot response."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import re
+import sys
+
+from dotenv import dotenv_values
+from telethon import TelegramClient
+
+from login import parse_proxy
+from tg_auto.config import CONFIG_DIR, load_config
+
+SUCCESS = re.compile(r"签到成功\s*[，,]?\s*获得了\s*(\d+(?:\.\d+)?)\s*MB\s*流量", re.IGNORECASE)
+
+
+async def checkin(bot_name: str, command: str) -> None:
+    os.umask(0o077)
+    cfg = load_config()
+    client = TelegramClient(str(cfg.session_path), cfg.api_id, cfg.api_hash,
+                            proxy=parse_proxy(cfg.proxy_url))
+    await client.connect()
+    try:
+        if not await client.is_user_authorized():
+            raise RuntimeError("Telegram session is not authorized. Run login.py.")
+        entity = await client.get_entity(bot_name)
+        if not getattr(entity, "bot", False):
+            raise ValueError("Target is not a Telegram bot")
+        async with client.conversation(entity, timeout=20) as conversation:
+            sent = await conversation.send_message(command)
+            reply = await conversation.get_response(sent)
+            match = SUCCESS.search(reply.raw_text or "")
+            if not match:
+                raise RuntimeError("Bot reply did not match the known success format; no retry attempted")
+            print(f"Check-in verified: {match.group(1)} MB", flush=True)
+    finally:
+        await client.disconnect()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Command-based Telegram check-in")
+    parser.add_argument("--bot")
+    parser.add_argument("--command")
+    args = parser.parse_args()
+    settings = dotenv_values(CONFIG_DIR / "settings.env")
+    bot = (args.bot or os.environ.get("TG_AUTO_COMMAND_BOT_USERNAME")
+           or settings.get("TG_AUTO_COMMAND_BOT_USERNAME") or "").strip()
+    command = (args.command or os.environ.get("TG_AUTO_CHECKIN_COMMAND")
+               or settings.get("TG_AUTO_CHECKIN_COMMAND") or "/checkin").strip()
+    if not re.fullmatch(r"@?[A-Za-z0-9_]+", bot) or bot.lstrip("@") == "example_bot":
+        parser.error("Set TG_AUTO_COMMAND_BOT_USERNAME or --bot")
+    if not re.fullmatch(r"/[A-Za-z0-9_]+", command):
+        parser.error("Expected a single slash command")
+    try:
+        asyncio.run(checkin("@" + bot.lstrip("@"), command))
+    except Exception as exc:
+        print(f"ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

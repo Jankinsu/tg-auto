@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Telegram command check-in daily
+
+[Timer]
+OnCalendar=*-*-* 09:20:00
+Persistent=true
+RandomizedDelaySec=5min
+AccuracySec=1min
+Unit=tg-auto-command.service
+
+[Install]
+WantedBy=timers.target
