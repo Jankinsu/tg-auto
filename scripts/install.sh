@@ -2,16 +2,14 @@
 set -Eeuo pipefail
 umask 077
 usage() {
-  echo 'Usage: bash scripts/install.sh [--enable-timer]'
-  echo 'Installs dependencies and systemd user units, preserving config and session.'
-  echo 'Timers follow enabled in tasks.toml; --enable-timer is deprecated.'
+  echo 'Usage: bash scripts/install.sh'
+  echo 'Installs dependencies and systemd user units; preserves local config and session.'
+  echo 'Timers follow enabled in tasks.toml.'
 }
-enable=0
 for arg in "$@"; do
   case "$arg" in
-    --enable-timer) enable=1 ;;
     --help|-h) usage; exit 0 ;;
-    *) echo "Unknown option: $arg" >&2; exit 2 ;;
+    *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done
 [[ $(id -u) -ne 0 ]] || { echo 'Run as your regular user, not sudo/root.' >&2; exit 1; }
@@ -31,6 +29,13 @@ for dir in "$repo" "$config" "$state" "$units"; do
   [[ ! -L "$dir" ]] || { echo "Refusing symlinked directory: $dir" >&2; exit 1; }
 done
 mkdir -p "$config" "$state" "$units"
+# Direct upgrades from v1 require the historical v2 migration first.
+for unit in tg-auto.service tg-auto.timer tg-auto-command.service tg-auto-command.timer; do
+  if [[ -e "$units/$unit" || -L "$units/$unit" ]]; then
+    echo "Legacy unit $unit remains. Complete v1 migration before installing this version." >&2
+    exit 1
+  fi
+done
 chmod 700 "$config" "$state"
 if [[ ! -e "$config/settings.env" ]]; then
   cp "$repo/config/settings.env.example" "$config/settings.env"
@@ -38,6 +43,16 @@ if [[ ! -e "$config/settings.env" ]]; then
 fi
 [[ ! -L "$config/settings.env" ]] || { echo 'settings.env cannot be a symlink.' >&2; exit 1; }
 chmod 600 "$config/settings.env"
+if [[ ! -e "$config/tasks.toml" && ! -L "$config/tasks.toml" ]]; then
+  if grep -Eq "^[[:space:]]*(export[[:space:]]+)?TG_AUTO_(BOT_USERNAME|COMMAND_BOT_USERNAME|CHECKIN_COMMAND)[[:space:]]*=" "$config/settings.env"; then
+    echo "Legacy task settings detected. Complete v1 migration before installing this version." >&2
+    exit 1
+  fi
+  printf '[tasks]\n' > "$config/tasks.toml"
+  echo 'Created empty tasks.toml; see config/tasks.toml.example to add tasks.'
+fi
+[[ -f "$config/tasks.toml" && ! -L "$config/tasks.toml" ]] || { echo "Invalid tasks.toml" >&2; exit 1; }
+chmod 600 "$config/tasks.toml"
 for name in api_id api_hash; do
   path="$config/$name"
   [[ ! -L "$path" ]] || { echo "Refusing symlinked credential $path" >&2; exit 1; }
@@ -64,16 +79,16 @@ if [[ ! -x "$repo/.venv/bin/python" ]]; then
 fi
 "$repo/.venv/bin/python" -m pip install -r "$repo/requirements.txt"
 if [[ ! -f "$state/tg_auto.session" ]]; then
-  [[ -t 0 ]] || { echo 'Run login.py interactively first, then rerun.' >&2; exit 1; }
+  [[ -t 0 ]] || { echo 'Run .venv/bin/python -m tools.login interactively first, then rerun.' >&2; exit 1; }
   echo 'Authorizing Telegram session interactively...'
   (cd "$repo" && "$repo/.venv/bin/python" -m tools.login)
 fi
 [[ -f "$state/tg_auto.session" ]] || { echo 'No session created.' >&2; exit 1; }
 chmod 600 "$state/tg_auto.session"
 
-# Migrate before disabling old timers, so their enabled state is preserved.
 cd "$repo"
-"$repo/.venv/bin/python" -m tg_auto.deploy migrate
+# Validate task configuration before installing unit templates.
+"$repo/.venv/bin/python" -m tg_auto.runner --list
 for unit in tg-auto@.service tg-auto@.timer; do
   src="$repo/systemd/$unit"
   dst="$units/$unit"
@@ -84,9 +99,6 @@ for unit in tg-auto@.service tg-auto@.timer; do
   fi
   cp "$src" "$dst"
 done
-if [[ "$enable" -eq 1 ]]; then
-  echo 'Use enabled = true in tasks.toml, then bash scripts/sync-tasks.sh; --enable-timer is deprecated.'
-fi
 "$repo/.venv/bin/python" -m tg_auto.deploy sync
 echo 'Installed v2. Existing API credentials, settings and session preserved.'
 echo "Task configuration: $config/tasks.toml"
