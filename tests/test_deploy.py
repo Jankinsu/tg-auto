@@ -4,20 +4,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from tg_auto import deploy
-from tg_auto.task_config import load_tasks
 
 
 class DeployTests(unittest.TestCase):
-    def test_legacy_schedule(self):
-        output = "[Timer]\nOnCalendar=*-*-* 09:42:00\nRandomizedDelaySec=5min\n"
-        with patch.object(deploy, "ctl", return_value=SimpleNamespace(returncode=0, stdout=output)):
-            self.assertEqual(deploy.legacy_schedule("tg-auto", "09:10"), ("09:42", 300))
-
-    def test_complex_schedule_refused(self):
-        with patch.object(deploy, "ctl", return_value=SimpleNamespace(returncode=0, stdout="OnCalendar=weekly\n")):
-            with self.assertRaises(ValueError):
-                deploy.legacy_schedule("tg-auto", "09:10")
-
     def test_sync_config_and_remove_stale(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

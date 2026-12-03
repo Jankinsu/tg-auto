@@ -1,11 +1,22 @@
-# tg-auto v2.0
+# tg-auto
 
-轻量级 Telegram 自动化工具箱（Python 3.11+ / Telethon / systemd），适合 Debian 13 宿主机。与 tdl-bot 独立，不依赖青龙，不需要常驻进程。简单任务通过配置扩展，复杂交互通过 Python 模块扩展。
+轻量级、配置驱动的 Telegram 自动化工具箱（Python 3.11+ / Telethon / systemd），适合 Debian 13 宿主机。当前实现聚焦个人 Telegram 账号与 Bot 的每日定时交互；与 tdl-bot 独立，不依赖青龙，不需要常驻进程。
 
-## 1. 功能与架构
+**设计理念：简单任务通过配置扩展，复杂任务通过模块扩展，公共基础设施只维护一份。**
 
-- `token`：发送 /start，识别两级内联按钮，领取每日 Token，并验证已领取状态。
-- `command`：发送一次配置中的命令（如 iKuuu 的 /checkin），按可配置关键词判断成功、已执行或失败，支持可选奖励提取。
+## 1. 支持的任务类型与能力边界
+
+| 类型 | 交互方式 | 扩展方式 |
+|---|---|---|
+| `command` | 发送单条 Slash 命令，接收回复并按关键词判断成功、已执行或失败；可选奖励提取 | 同类 Bot 只需新增配置 |
+| `token` | 发送 `/start`，识别特定两级内联按钮，领取每日 Token 并验证状态 | 专用模块，仅适用于符合现有菜单规则的 Bot |
+
+任务类型由 Python 模块定义；任务实例由 `tasks.toml` 中的独立配置段定义，指定 Bot、参数、每日执行时间和启用状态。同一类型可配置多个实例。
+
+当前仅实现每日定时 Bot 交互，不支持任意多步骤流程编排、常驻消息监听、频道或群组自动化、多账号管理或复杂调度。项目长期定位仍是 Telegram 自动化工具箱；其他场景在实际需求出现后再扩展，不代表当前已支持。
+
+## 2. 架构与文件布局
+
 - 共享个人 Telegram MTProto Session、代理、配置、客户端生命周期、互斥锁及任务结果。
 - 每个任务使用 systemd 实例化 service/timer，独立日志和调度。
 - 配置了代理时，如果缺少代理依赖，直接报错，不静默直连。
@@ -20,7 +31,7 @@ tg-auto/
 │   ├── client.py
 │   ├── result.py
 │   ├── runner.py          # 任务入口及类型注册
-│   ├── deploy.py          # 迁移与 systemd 配置同步
+│   ├── deploy.py          # systemd 配置同步
 │   └── tasks/
 │       ├── token.py
 │       └── command.py
@@ -32,7 +43,7 @@ tg-auto/
 └── README.md
 ```
 
-本机布局不变：
+本机布局：
 
 | 路径 | 用途 |
 |---|---|
@@ -43,48 +54,11 @@ tg-auto/
 | ~/.local/state/tg-auto/tg_auto.session | 个人 Telegram 授权 |
 | ~/.local/state/tg-auto/session.lock | 跨进程锁 |
 | ~/.local/state/tg-auto/managed-timers.json | 管理的定时器实例清单 |
-| ~/.local/state/tg-auto/legacy-units/ | v1 服务备份 |
 | ~/.config/systemd/user/ | 模板及实例 timer drop-in |
 
 凭据、Session 和真实本机配置不应提交 GitHub。配置与状态目录建议 700，文件 600。API ID/hash 不是 BotFather token。
 
-## 2. 从 v1 升级（Debian 13）
-
-先确认两个旧任务没有在执行，记录 timer 的启用状态。停止旧 timer **但不要 disable**，以便迁移读取其状态。
-
-```bash
-cd ~/apps/tg-auto
-systemctl --user is-enabled tg-auto.timer tg-auto-command.timer
-systemctl --user stop tg-auto.timer tg-auto-command.timer
-systemctl --user is-active tg-auto.service tg-auto-command.service
-# 确认 service 均不在执行后：
-git pull --ff-only
-bash scripts/install.sh
-```
-
-安装器会：
-
-1. 保留现有 API 凭据、settings.env、Session 和虚拟环境。
-2. 如果 tasks.toml 不存在，读取旧环境变量中的 Bot/命令，读取旧 timer 启用状态及简单的每日时间和随机延迟，生成 token、ikuuu 任务。
-3. 安装两个模板，生成 per-instance timer drop-in。
-4. 停止、禁用并备份旧 service/timer，再启用原本启用的任务实例。复杂的自定义旧定时表达式不会静默覆盖，需要手工配置 tasks.toml。
-5. 以后以 tasks.toml 的 enabled 为准。旧环境变量保留用于迁移记录，不再作为任务配置来源。
-
-如果迁移失败，先阅读报错及本机 tasks.toml，不要删除 Session 或盲目重跑签到。首次启用持久化 timer 可能发生补执行；已执行状态由 Bot 回复验证。
-
-```bash
-cat ~/.config/tg-auto/tasks.toml
-.venv/bin/python -m tg_auto.runner --list
-systemctl --user list-timers --all 'tg-auto*'
-systemctl --user start tg-auto@token.service
-journalctl --user -u tg-auto@token.service -n 30 --no-pager
-systemctl --user start tg-auto@ikuuu.service
-journalctl --user -u tg-auto@ikuuu.service -n 30 --no-pager
-```
-
-回退 v1：先用 v2 的普通卸载停止并移除新实例（保留凭据、配置和源码），再切回原 commit `d75e04c`，运行旧安装脚本，并按迁移前记录重新启用旧 timer。原始 unit 备份在 legacy-units 中；自定义配置需核对后恢复。
-
-## 3. 首次安装
+## 3. 安装部署
 
 ```bash
 sudo apt update
@@ -95,7 +69,7 @@ cd ~/apps/tg-auto
 bash scripts/install.sh
 ```
 
-使用普通用户，不要 sudo bash。首次按提示输入 API ID/hash 并授权 Telegram。若缺少 Debian venv 组件，可安装 python3.13-venv。首次安装默认无已启用的任务。安装后编辑 ~/.config/tg-auto/settings.env（代理可留空），并配置 tasks.toml；可参考 config/tasks.toml.example。
+使用普通用户，不要 sudo bash。首次按提示输入 API ID/hash 并授权 Telegram。若缺少 Debian venv 组件，可安装 python3.13-venv。首次安装创建空的 `[tasks]` 配置，默认没有已启用的任务。安装后编辑 ~/.config/tg-auto/settings.env（代理可留空），并配置 tasks.toml；可参考 config/tasks.toml.example。
 
 ```bash
 nano ~/.config/tg-auto/settings.env
@@ -179,8 +153,6 @@ systemctl --user start tg-auto@ikuuu.service
 journalctl --user -u tg-auto@ikuuu.service -n 50 --no-pager
 ```
 
-旧的 login.py、inspect_buttons.py、checkin.py、command_checkin.py 保留为兼容命令入口，v2 定时服务不再使用它们。首次迁移前须停止旧 timer，以免旧 service 的外层 flock 与 v2 客户端内部锁重复获取。
-
 如需退出 SSH 后仍运行：
 
 ```bash
@@ -200,7 +172,9 @@ git pull --ff-only
 bash scripts/install.sh
 ```
 
-修改任务配置后只需 bash scripts/sync-tasks.sh。模板变更需要重新安装。安装器不覆盖已有本机配置；启用状态以 tasks.toml 为准。
+修改任务配置后只需 bash scripts/sync-tasks.sh。
+
+本版本不再提供 v1 自动迁移及旧命令入口。尚未迁移的 v1 用户需先按历史版本的迁移说明完成升级（[迁移版本 README](https://github.com/Jankinsu/tg-auto/blob/4347ce7b3a0ea98932ab183831d38b94b1bf5f5f/README.md)）。已完成 v2 迁移的用户可按下方一次性清理说明去除本机遗留配置。模板变更需要重新安装。安装器不覆盖已有本机配置；启用状态以 tasks.toml 为准。
 
 普通卸载（保留代码、凭据、配置、Session）：
 
@@ -221,7 +195,11 @@ bash scripts/uninstall.sh --purge
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python -m compileall -q tg_auto tools
-bash -n scripts/install.sh scripts/sync-tasks.sh scripts/uninstall.sh
+for script in scripts/*.sh; do bash -n "$script"; done
 ```
 
-GitHub Actions 在 Python 3.11/3.13 上执行测试。单元测试不连接真实 Telegram，不需要凭据，不发送真实签到命令；实际代理、账号和 timer 迁移仍需在 Debian 环境验收。
+GitHub Actions 在 Python 3.11/3.13 上执行测试。单元测试不连接真实 Telegram，不需要凭据，不发送真实签到命令；实际代理、账号和 timer 运行仍需在 Debian 环境验收。
+
+## 8. 已迁移用户的一次性清理
+
+在确认新版任务运行正常、旧的四个 service/timer 已不再使用后，运行 `bash scripts/cleanup-legacy.sh` 预览清理范围。确认无误后执行 `bash scripts/cleanup-legacy.sh --apply`。脚本只删除已迁移的三个旧任务变量及明确命名的旧 unit 备份；保留 `tasks.toml`、代理、凭据、Session、互斥锁、实例 timer 和日志。若仍检测到旧服务文件或启用状态，脚本拒绝清理；应先完成历史版本的迁移。清理会移除旧备份，若仍需回退请事先另行安全备份。

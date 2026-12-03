@@ -36,7 +36,7 @@ echo 'Removed managed tg-auto services and timers.'
 if [[ "$purge" -eq 1 ]]; then
   cd "$HOME"
   rm -rf -- "$repo" "$config" "$state"
-  for backup in "$units"/tg-auto.service.backup.* "$units"/tg-auto.timer.backup.* "$units"/tg-auto-command.service.backup.* "$units"/tg-auto-command.timer.backup.* "$units"/tg-auto@.service.backup.* "$units"/tg-auto@.timer.backup.*; do
+  for backup in "$units"/tg-auto@.service.backup.* "$units"/tg-auto@.timer.backup.*; do
     if [[ -f "$backup" && ! -L "$backup" ]]; then rm -f -- "$backup"; fi
   done
   echo 'Deleted local code, settings, API credentials, and Telegram session.'
