@@ -6,7 +6,7 @@ from tg_auto.result import Status, TaskResult
 
 ENTRY_PATTERNS = (
     re.compile(r"^点击领取余额$"),
-    re.compile(r"^领每日\s*\d+(?:\.\d+)?\s*万$"),
+    re.compile(r"^(?:🎁\uFE0F?\s*)?领每日\s*\d+(?:\.\d+)?\s*万$"),
 )
 DAILY_PATTERN = re.compile(r"^点击领取每日\s*\d+(?:\.\d+)?万?\s*token$", re.IGNORECASE)
 POLL_INTERVAL = 0.7
