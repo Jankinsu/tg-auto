@@ -147,13 +147,13 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
 
 class TokenTests(unittest.TestCase):
     def test_home_entry_variants(self):
-        for label in ("🎁 领每日 500 万", "🎁领每日450万", "🎁️ 领每日 750 万", "点击领取余额", "领每日450万", "领每日750万", "领每日 450 万", "领每日1.5万", " 已领取每日奖励 "):
+        for label in ("🪙 领每日 500 万 ✨", "🎉 点击领取余额", "👨‍💻 领每日 500 万", "领每日 500 万 ✅", "🎁 领每日 500 万", "🎁领每日450万", "🎁️ 领每日 750 万", "点击领取余额", "领每日450万", "领每日750万", "领每日 450 万", "领每日1.5万", " 已领取每日奖励 "):
             with self.subTest(label=label):
                 entry = button(label)
                 self.assertIs(find_entry(message(button("其他"), entry)), entry)
 
     def test_home_entry_rejects_unrelated_or_ambiguous(self):
-        for label in ("购买450万", "领每日450万元", "领每日450万额外奖励", "点击领取每日450万token"):
+        for label in ("🎁 购买450万", "🎁 领每日450万额外奖励 ✨", "购买450万", "领每日450万元", "领每日450万额外奖励", "点击领取每日450万token"):
             with self.subTest(label=label):
                 self.assertIsNone(find_entry(message(button(label))))
         self.assertIsNone(find_entry(message(button("领每日450万", data=None))))
