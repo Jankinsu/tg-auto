@@ -4,7 +4,10 @@ import asyncio
 import re
 from tg_auto.result import Status, TaskResult
 
-ENTRY_TEXT = "点击领取余额"
+ENTRY_PATTERNS = (
+    re.compile(r"^点击领取余额$"),
+    re.compile(r"^领每日\s*\d+(?:\.\d+)?\s*万$"),
+)
 DAILY_PATTERN = re.compile(r"^点击领取每日\s*\d+(?:\.\d+)?万?\s*token$", re.IGNORECASE)
 POLL_INTERVAL = 0.7
 WAIT_SECONDS = 15
@@ -20,11 +23,19 @@ def signature(message):
     return tuple((b.text, b.data) for b in clickable_buttons(message))
 
 
+def entry_core(text):
+    # Ignore decorative symbols (including emoji) at either edge of the label.
+    # Keep the semantic text intact to avoid matching unrelated callbacks.
+    return re.sub(r"^[\W_]+|[\W_]+$", "", text)
+
+
 def find_entry(message):
     buttons = clickable_buttons(message)
-    matches = [b for b in buttons if b.text.strip() == ENTRY_TEXT]
+    matches = [b for b in buttons if any(p.fullmatch(entry_core(b.text)) for p in ENTRY_PATTERNS)]
     if len(matches) == 1:
         return matches[0]
+    if matches:
+        return None
     # The home button sometimes displays today's claim status, but remains the
     # navigation entry. Only treat it as such when it is unambiguous.
     matches = [b for b in buttons if "已领取" in b.text and "奖励" in b.text]
