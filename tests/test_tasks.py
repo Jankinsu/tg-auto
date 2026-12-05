@@ -121,10 +121,21 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         entry.click.assert_awaited_once()
         client.send_message.assert_awaited_once()
 
+    async def test_token_new_home_preview(self):
+        client = AsyncMock()
+        entry = button("领每日450万")
+        claim = button("点击领取每日450万token")
+        client.send_message.return_value = SimpleNamespace(id=1)
+        client.get_messages.side_effect = [[message(entry, id=2)], message(claim, button("返回主面板"), id=2)]
+        result = await run_token(client, object(), None, preview=True)
+        self.assertEqual(result.status, Status.PREVIEW)
+        entry.click.assert_awaited_once()
+        claim.click.assert_not_called()
+
     async def test_token_claim_verified(self):
         client = AsyncMock()
-        entry = button("点击领取余额")
-        claim = button("点击领取每日10万token")
+        entry = button("领每日450万")
+        claim = button("点击领取每日450万token")
         secondary = message(claim, button("返回主面板"), id=2)
         verified = message(button("每日token已领取"), button("返回主面板"), id=2)
         client.send_message.return_value = SimpleNamespace(id=1)
@@ -135,6 +146,20 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TokenTests(unittest.TestCase):
+    def test_home_entry_variants(self):
+        for label in ("点击领取余额", "领每日450万", "领每日750万", "领每日 450 万", "领每日1.5万", " 已领取每日奖励 "):
+            with self.subTest(label=label):
+                entry = button(label)
+                self.assertIs(find_entry(message(button("其他"), entry)), entry)
+
+    def test_home_entry_rejects_unrelated_or_ambiguous(self):
+        for label in ("购买450万", "领每日450万元", "领每日450万额外奖励", "点击领取每日450万token"):
+            with self.subTest(label=label):
+                self.assertIsNone(find_entry(message(button(label))))
+        self.assertIsNone(find_entry(message(button("领每日450万", data=None))))
+        self.assertIsNone(find_entry(message(button("点击领取余额"), button("领每日450万"), button("已领取奖励"))))
+        self.assertIsNone(find_entry(message(button("领每日450万"), button("领每日750万"))))
+
     def test_only_callback_button(self):
         self.assertIsNone(find_entry(message(button("点击领取余额", data=None))))
         self.assertEqual(daily_state(message(button("点击领取每日10万token")))[0], "not-secondary")
