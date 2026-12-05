@@ -6,7 +6,7 @@ from tg_auto.result import Status, TaskResult
 
 ENTRY_PATTERNS = (
     re.compile(r"^点击领取余额$"),
-    re.compile(r"^(?:🎁\uFE0F?\s*)?领每日\s*\d+(?:\.\d+)?\s*万$"),
+    re.compile(r"^领每日\s*\d+(?:\.\d+)?\s*万$"),
 )
 DAILY_PATTERN = re.compile(r"^点击领取每日\s*\d+(?:\.\d+)?万?\s*token$", re.IGNORECASE)
 POLL_INTERVAL = 0.7
@@ -23,9 +23,15 @@ def signature(message):
     return tuple((b.text, b.data) for b in clickable_buttons(message))
 
 
+def entry_core(text):
+    # Ignore decorative symbols (including emoji) at either edge of the label.
+    # Keep the semantic text intact to avoid matching unrelated callbacks.
+    return re.sub(r"^[\W_]+|[\W_]+$", "", text)
+
+
 def find_entry(message):
     buttons = clickable_buttons(message)
-    matches = [b for b in buttons if any(p.fullmatch(b.text.strip()) for p in ENTRY_PATTERNS)]
+    matches = [b for b in buttons if any(p.fullmatch(entry_core(b.text)) for p in ENTRY_PATTERNS)]
     if len(matches) == 1:
         return matches[0]
     if matches:
