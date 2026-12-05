@@ -123,8 +123,8 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_token_new_home_preview(self):
         client = AsyncMock()
-        entry = button("领每日450万")
-        claim = button("点击领取每日450万token")
+        entry = button("🎁 领每日 500 万")
+        claim = button("点击领取每日500万token")
         client.send_message.return_value = SimpleNamespace(id=1)
         client.get_messages.side_effect = [[message(entry, id=2)], message(claim, button("返回主面板"), id=2)]
         result = await run_token(client, object(), None, preview=True)
@@ -147,7 +147,7 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
 
 class TokenTests(unittest.TestCase):
     def test_home_entry_variants(self):
-        for label in ("点击领取余额", "领每日450万", "领每日750万", "领每日 450 万", "领每日1.5万", " 已领取每日奖励 "):
+        for label in ("🎁 领每日 500 万", "🎁领每日450万", "🎁️ 领每日 750 万", "点击领取余额", "领每日450万", "领每日750万", "领每日 450 万", "领每日1.5万", " 已领取每日奖励 "):
             with self.subTest(label=label):
                 entry = button(label)
                 self.assertIs(find_entry(message(button("其他"), entry)), entry)
