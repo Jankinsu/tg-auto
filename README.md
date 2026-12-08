@@ -15,22 +15,11 @@
 
 ### Token 任务执行流程
 
-```mermaid
-flowchart TD
-    A["发送 /start"] --> B["识别一级菜单唯一入口"]
-    B --> C{"入口可识别？"}
-    C -- 否 --> F["报错退出"]
-    C -- 是 --> D["点击入口，确认二级菜单"]
-    D --> E{"领取状态"}
-    E -- 已领取 --> G["正常退出"]
-    E -- 未知 --> F
-    E -- 可领取 --> H{"预览模式？"}
-    H -- 是 --> I["结束预览，不领取"]
-    H -- 否 --> J["点击每日领取按钮"]
-    J --> K{"验证已领取状态"}
-    K -- 成功 --> L["记录成功"]
-    K -- 超时 --> F
-```
+<p align="center">
+  <img src="docs/diagrams/token-flow.svg" alt="Token 任务执行流程" width="560">
+</p>
+
+流程图仅展示主路径：入口识别失败、二级菜单未知或领取后验证超时均报错退出。预览模式进入二级菜单但不领取；已领取则正常退出。
 
 一级菜单兼容旧入口 `点击领取余额` 和动态入口（如 `🎁 领每日 500 万`）。匹配时忽略首尾装饰符号，兼容数字及空格变化，并要求核心文本完整匹配、入口唯一。二级菜单仍按专用规则识别，领取后必须验证状态。
 
@@ -42,23 +31,11 @@ flowchart TD
 
 ### 系统架构
 
-```mermaid
-flowchart TD
-    A["tasks.toml"] --> B["配置同步 deploy"]
-    B --> C["systemd 实例 timer / service"]
-    C --> D["Runner"]
-    A --> D
-    D --> E["共享 Telegram 客户端"]
-    E --> F["解析目标 Bot"]
-    F --> G{"任务类型"}
-    G --> H["command 模块"]
-    G --> I["token 模块"]
-    H --> J["Telegram Bot"]
-    I --> J
-    E --- K["代理 / Session / 互斥锁"]
-    H --> L["TaskResult / journal"]
-    I --> L
-```
+<p align="center">
+  <img src="docs/diagrams/architecture.svg" alt="tg-auto 系统架构" width="560">
+</p>
+
+Runner 读取任务配置，建立共享客户端并解析目标 Bot，再调用对应任务模块；执行结果统一记录到 journal。
 
 - 共享个人 Telegram MTProto Session、代理、配置、客户端生命周期、互斥锁及任务结果。
 - 每个任务使用 systemd 实例化 service/timer，独立日志和调度。
